@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Formulário de Saúde</title>
+
+<!-- TAILWIND -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- CHARTS / EXCEL / EMAILJS -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+
+<!-- MANIFEST + ÍCONE -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone.png">
+
+<!-- Ícones médicos -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+
+<!-- REGISTRO DO SERVICE WORKER -->
+<script>
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("service-worker.js")
+    .then(() => console.log("SW registrado!"))
+    .catch(err => console.error("Erro SW:", err));
+}
+</script>
+
+</head>
+
+<body class="bg-[#e8f4f8]">
+
+<!-- CONTAINER -->
+<div class="w-full max-w-2xl mx-auto bg-white mt-6 p-6 rounded-2xl shadow">
+
+    <h2 class="text-center text-2xl font-bold text-[#1f5e75] mb-4">
+        <span class="material-symbols-outlined align-middle text-[30px] mr-1">health_and_safety</span>
+        Formulário de Saúde
+    </h2>
+
+    <!-- CAMPOS -->
+    <label class="font-semibold text-[#1f7a8c]">Nome do Paciente</label>
+    <input id="campo_nome" class="w-full border rounded-lg p-3 mb-3">
+
+    <label class="font-semibold text-[#1f7a8c]">Pressão (ex: 120/80)</label>
+    <input id="campo_pressao" class="w-full border rounded-lg p-3 mb-3">
+
+    <label class="font-semibold text-[#1f7a8c]">Glicemia (mg/dL)</label>
+    <input id="campo_glicemia" type="number" class="w-full border rounded-lg p-3 mb-3">
+
+    <label class="font-semibold text-[#1f7a8c]">Peso (kg)</label>
+    <input id="campo_peso" type="number" step="0.1" class="w-full border rounded-lg p-3 mb-3">
+
+    <label class="font-semibold text-[#1f7a8c]">Altura (cm ou m)</label>
+    <input id="campo_altura" class="w-full border rounded-lg p-3 mb-3">
+
+    <div id="resultadoIMC" class="hidden p-3 rounded-lg font-semibold mt-2"></div>
+
+    <label class="font-semibold text-[#1f7a8c]">Sintomas / Observações</label>
+    <input id="campo_obs" class="w-full border rounded-lg p-3 mb-3">
+
+    <button onclick="registrar()" class="w-full bg-[#1f7a8c] text-white p-3 rounded-lg mt-2">Registrar Visita</button>
+
+    <button onclick="enviarAgendamento()" class="w-full bg-[#176272] text-white p-3 rounded-lg mt-2">
+        Enviar Agendamento por E-mail
+    </button>
+
+    <button onclick="gerarExcelTodasVisitas()" class="w-full bg-[#1f7a8c] text-white p-3 rounded-lg mt-2">
+        Gerar Excel com Todas as Visitas
+    </button>
+	<a href="pacientes.html" class="w-full block bg-gray-400 text-white p-3 text-center rounded-lg mt-2 hover:bg-gray-500 transition duration-200">
+        Voltar para Seleção de Pacientes
+    </a>
+    <div id="loading" class="hidden bg-blue-100 text-blue-800 text-center font-bold p-3 rounded-lg mt-3">
+        Gerando Excel, aguarde...
+    </div>
+
+    <div id="alerta"></div>
+</div>
+
+<!-- GRÁFICOS -->
+<div class="w-full max-w-2xl mx-auto bg-white mt-6 p-6 rounded-2xl shadow">
+    <h3 class="text-xl font-bold">
+        <span class="material-symbols-outlined align-middle text-[28px]">monitor_heart</span>
+        Gráficos
+    </h3>
+    <canvas id="graficoPressao" class="mt-3"></canvas>
+    <canvas id="graficoGlicemia" class="mt-3"></canvas>
+</div>
+
+<script>
+// --- VARIÁVEIS DE CONTROLE POR PACIENTE ---
+const PACIENTE_SELECIONADO = localStorage.getItem('pacienteSelecionado');
+let CHAVE_VISITAS_LOCALSTORAGE = 'visitas'; 
+
+// 1. VERIFICAÇÃO INICIAL E REDIRECIONAMENTO
+if (!PACIENTE_SELECIONADO) {
+    alert("Nenhum paciente selecionado. Redirecionando para a lista de pacientes.");
+    window.location.href = 'pacientes.html';
+} else {
+    // Define a chave de armazenamento específica para o paciente
+    CHAVE_VISITAS_LOCALSTORAGE = `visitas_${PACIENTE_SELECIONADO.replace(/\s/g, '_')}`;
+    // Carrega o nome no campo e desabilita
+    document.getElementById('campo_nome').value = PACIENTE_SELECIONADO;
+}
+// --- FIM VARIÁVEIS DE CONTROLE ---
+emailjs.init("Sm3kvO4HsjhnXPCCD");
+
+let SERVICE_ID = "service_d97409a";
+let TEMPLATE_ID = "template_t13pnoi";
+let visitas = JSON.parse(localStorage.getItem(CHAVE_VISITAS_LOCALSTORAGE)) || [];
+/* -- Funções IMC / Pressão / Glicemia (iguais às suas) -- */
+
+function calcularIMCAutomatico(pesoStr, alturaStr) {
+    let peso = parseFloat(pesoStr);
+    let altura = alturaStr;
+
+    if (!peso || !altura) return { imc: null, classificacao: null };
+
+    if (altura.includes(".")) altura = parseFloat(altura);
+    else altura = parseFloat(altura) / 100;
+
+    let imc = peso / (altura * altura);
+    imc = Number(imc.toFixed(1));
+
+    let c = "";
+    if (imc < 18.5) c = "Magreza";
+    else if (imc < 25) c = "Peso normal";
+    else if (imc < 30) c = "Sobrepeso";
+    else if (imc < 35) c = "Obesidade Grau I";
+    else if (imc < 40) c = "Obesidade Grau II";
+    else c = "Obesidade Grau III";
+
+    let box = document.getElementById("resultadoIMC");
+    box.classList.remove("hidden");
+    box.innerHTML = `IMC: <b>${imc}</b> — ${c}`;
+    box.className = "p-3 rounded-lg font-semibold mt-2 bg-green-100 text-green-900";
+
+    return { imc, classificacao: c };
+}
+
+document.getElementById("campo_peso").addEventListener("input", () =>
+    calcularIMCAutomatico(campo_peso.value, campo_altura.value)
+);
+document.getElementById("campo_altura").addEventListener("input", () =>
+    calcularIMCAutomatico(campo_peso.value, campo_altura.value)
+);
+
+/* --- Registrar Visita (igual ao seu, mas com melhorias pequenas) --- */
+
+function analisarPressao(valor) {
+    if (!valor.includes("/")) return { nivel: "Inválida", risco: "alto" };
+    let [s, d] = valor.split("/").map(Number);
+    if (s >= 180 || d >= 120) return { nivel: "Emergência hipertensiva", risco: "alto" };
+    if (s >= 160 || d >= 100) return { nivel: "Hipertensão estágio 2", risco: "alto" };
+    if (s >= 140 || d >= 90) return { nivel: "Hipertensão estágio 1", risco: "medio" };
+    if (s >= 120 || d >= 80) return { nivel: "Pré-hipertensão", risco: "medio" };
+    return { nivel: "Normal", risco: "normal" };
+}
+
+function analisarGlicemia(g) {
+    g = Number(g);
+    if (g >= 250) return { nivel: "Risco grave", risco: "alto" };
+    if (g >= 126) return { nivel: "Diabetes", risco: "medio" };
+    if (g >= 100) return { nivel: "Pré-diabetes", risco: "medio" };
+    return { nivel: "Normal", risco: "normal" };
+}
+
+function registrar() {
+    // Usa o nome do paciente já carregado
+    let nome = PACIENTE_SELECIONADO;
+    
+    // Verifica se os campos estão preenchidos, exceto o nome que já está
+    let pressao = campo_pressao.value.trim();
+    let glicemia = campo_glicemia.value.trim();
+    let peso = campo_peso.value.trim();
+    let altura = campo_altura.value.trim();
+    let obs = campo_obs.value.trim();
+    
+    if (!nome || !pressao || !glicemia || !peso || !altura) {
+        alert("Por favor, preencha todos os campos obrigatórios (Pressão, Glicemia, Peso, Altura).");
+        return;
+    }
+
+    let p = analisarPressao(pressao);
+    let g = analisarGlicemia(glicemia);
+    let imcCalc = calcularIMCAutomatico(peso, altura);
+
+    let visita = {
+        nome, pressao,
+        riscoPressao: p.nivel,
+        glicemia,
+        riscoGlicemia: g.nivel,
+        peso, altura,
+        imc: imcCalc.imc,
+        classificacaoIMC: imcCalc.classificacao,
+        obs,
+        data: new Date().toLocaleString("pt-BR")
+    };
+
+    visitas.push(visita);
+    
+    // **MUDANÇA CHAVE:** Salva usando a CHAVE_VISITAS_LOCALSTORAGE específica
+    localStorage.setItem(CHAVE_VISITAS_LOCALSTORAGE, JSON.stringify(visitas));
+    
+    // Limpa os campos após o registro (exceto o nome)
+    campo_pressao.value = '';
+    campo_glicemia.value = '';
+    campo_peso.value = '';
+    campo_altura.value = '';
+    campo_obs.value = '';
+    document.getElementById("resultadoIMC").classList.add("hidden");
+
+
+    document.getElementById("alerta").innerHTML = `
+        <style>
+            .alerta.alto { background-color: #f8d7da; color: #721c24; padding: 10px; border-radius: 8px; margin-bottom: 5px; }
+            .alerta.medio { background-color: #fff3cd; color: #856404; padding: 10px; border-radius: 8px; margin-bottom: 5px; }
+            .alerta.normal { background-color: #d4edda; color: #155724; padding: 10px; border-radius: 8px; margin-bottom: 5px; }
+        </style>
+        <div class="alerta ${p.risco}">Pressão: ${p.nivel}</div>
+        <div class="alerta ${g.risco}">Glicemia: ${g.nivel}</div>
+        <div class="alerta normal">IMC: ${visita.imc} (${visita.classificacaoIMC})</div>
+    `;
+
+    atualizarGraficos();
+}
+
+/* --- Email com IMC incluído --- */
+function enviarAgendamento() {
+    let ultima = visitas[visitas.length - 1];
+    if (!ultima) return alert("Nenhum registro encontrado!");
+
+	ultima.patient_name = PACIENTE_SELECIONADO;	
+
+    emailjs.send(SERVICE_ID, TEMPLATE_ID, ultima)
+    .then(() => alert("Enviado!"))
+    .catch(err => alert("Erro: " + JSON.stringify(err)));
+}
+
+/* --- Excel completo --- */
+function gerarExcelTodasVisitas() {
+
+    loading.classList.remove("hidden");
+
+    setTimeout(() => {
+        let dados = [[
+            "Nome","Pressão","Classificação Pressão",
+            "Glicemia","Classificação Glicemia",
+            "Peso","Altura","IMC","Classificação IMC",
+            "Observações","Data"
+        ]];
+
+        visitas.forEach(v => {
+            dados.push([
+                v.nome, v.pressao, v.riscoPressao,
+                v.glicemia, v.riscoGlicemia,
+                v.peso, v.altura, v.imc, v.classificacaoIMC,
+                v.obs, v.data
+            ]);
+        });
+
+        let wb = XLSX.utils.book_new();
+        let ws = XLSX.utils.aoa_to_sheet(dados);
+        XLSX.utils.book_append_sheet(wb, ws, `Visitas ${PACIENTE_SELECIONADO}`);
+        // Nome do arquivo inclui o paciente
+        XLSX.writeFile(wb, `visitas_${PACIENTE_SELECIONADO.replace(/\s/g, '_')}.xlsx`);
+
+        loading.classList.add("hidden");
+
+    }, 800);
+}
+
+/* --- Gráficos --- */
+let chartPressao = null;
+let chartGlicemia = null;
+
+function atualizarGraficos() {
+    if (visitas.length === 0) {
+        // Se não houver dados, destrói os gráficos anteriores
+        if (chartPressao) chartPressao.destroy();
+        if (chartGlicemia) chartGlicemia.destroy();
+        return;
+    }
+
+    let labels = visitas.map(v => v.data.split(',')[0]); // Usa apenas a data, sem hora
+    let sist = visitas.map(v => Number(v.pressao.split("/")[0]));
+    let diast = visitas.map(v => Number(v.pressao.split("/")[1]));
+    let glic = visitas.map(v => Number(v.glicemia));
+    
+    // Destrói as instâncias existentes antes de criar novas
+    if (chartPressao) chartPressao.destroy();
+    if (chartGlicemia) chartGlicemia.destroy();
+
+    chartPressao = new Chart(graficoPressao, {
+        type: "line",
+        data: { labels, datasets: [
+            { label: "Sistólica (mmHG)", data: sist, borderColor: "#d9534f", tension: 0.3 },
+            { label: "Diastólica (mmHG)", data: diast, borderColor: "#f0ad4e", tension: 0.3 }
+        ]},
+        options: {
+            responsive: true,
+            plugins: {
+                title: { display: true, text: `Pressão Arterial de ${PACIENTE_SELECIONADO}` }
+            }
+        }
+    });
+
+    chartGlicemia = new Chart(graficoGlicemia, {
+        type: "line",
+        data: { labels, datasets: [
+            { label: "Glicemia (mg/dL)", data: glic, borderColor: "#0275d8", tension: 0.3 }
+        ]},
+        options: {
+            responsive: true,
+            plugins: {
+                title: { display: true, text: `Glicemia de ${PACIENTE_SELECIONADO}` }
+            }
+        }
+    });
+}
+
+// Inicializa os gráficos ao carregar a página
+document.addEventListener('DOMContentLoaded', atualizarGraficos);
+</script>
+
+</body>
+</html>

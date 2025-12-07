@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Login - Formulário de Saúde</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+
+    <style>
+        /* Estilo para garantir que o contêiner de login fique centralizado na tela */
+        .full-screen-center {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+
+<body class="bg-[#e8f4f8] full-screen-center">
+
+<div class="w-full max-w-sm bg-white p-8 rounded-2xl shadow-2xl transform hover:scale-[1.01] transition duration-300">
+
+    <h2 class="text-center text-3xl font-extrabold text-[#1f5e75] mb-6">
+        <span class="material-symbols-outlined align-middle text-[38px] mr-1 text-[#1f7a8c]">lock_open</span>
+        Acesso ao Painel de Saúde
+    </h2>
+
+    <div class="space-y-4">
+        
+        <div>
+            <label for="username" class="block text-sm font-semibold text-[#1f7a8c] mb-1">Usuário</label>
+            <input 
+                type="text" 
+                id="username" 
+                placeholder="Seu nome de usuário"
+                class="w-full border border-gray-300 rounded-lg p-3 focus:ring-[#1f7a8c] focus:border-[#1f7a8c] transition duration-150"
+            >
+        </div>
+
+        <div>
+            <label for="password" class="block text-sm font-semibold text-[#1f7a8c] mb-1">Senha</label>
+            <input 
+                type="password" 
+                id="password" 
+                placeholder="Sua senha secreta"
+                class="w-full border border-gray-300 rounded-lg p-3 focus:ring-[#1f7a8c] focus:border-[#1f7a8c] transition duration-150"
+            >
+        </div>
+        
+        <div id="alerta-login" class="hidden p-3 text-sm font-medium rounded-lg text-red-800 bg-red-100 transition duration-300">
+            Credenciais inválidas. Tente novamente.
+        </div>
+
+        <button 
+            onclick="fazerLogin()"
+            class="w-full bg-[#1f7a8c] text-white p-3 rounded-lg mt-4 font-bold text-lg hover:bg-[#176272] transition duration-200 shadow-md hover:shadow-lg"
+        >
+            Entrar
+        </button>
+
+        <p id="rodapeDireitos" class="text-center text-xs text-gray-400 pt-4">
+			© <span id="anoAtual"></span> Todos os direitos reservados.
+		</p>
+
+
+    </div>
+</div>
+
+<script>
+	// Atualiza o ano automaticamente
+	document.getElementById("anoAtual").textContent = new Date().getFullYear();
+
+    // Configurações de Login Fixo (Hardcoded)
+    const USUARIO_SETADO = "saude";
+    const SENHA_SETADA = "1234";
+    const PAGINA_DESTINO = "pacientes.html"; // <-- NOVA PÁGINA DE SELEÇÃO
+
+    const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
+    const alertaDiv = document.getElementById('alerta-login');
+
+    // Adiciona evento para tentar logar ao apertar 'Enter'
+    document.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            fazerLogin();
+        }
+    });
+
+    function fazerLogin() {
+        const usuario = usernameInput.value.trim();
+        const senha = passwordInput.value.trim();
+
+        alertaDiv.classList.add('hidden'); // Esconde qualquer alerta anterior
+
+        if (usuario === USUARIO_SETADO && senha === SENHA_SETADA) {
+            // Sucesso!
+            alertaDiv.classList.remove('text-red-800', 'bg-red-100');
+            alertaDiv.classList.add('text-green-800', 'bg-green-100');
+            alertaDiv.textContent = 'Login bem-sucedido! Redirecionando...';
+            alertaDiv.classList.remove('hidden');
+
+            // Redireciona após um pequeno atraso para o usuário ver a mensagem
+            setTimeout(() => {
+                window.location.href = PAGINA_DESTINO;
+            }, 500);
+
+        } else {
+            // Falha
+            alertaDiv.classList.remove('text-green-800', 'bg-green-100');
+            alertaDiv.classList.add('text-red-800', 'bg-red-100');
+            alertaDiv.textContent = 'Usuário ou senha inválidos.';
+            alertaDiv.classList.remove('hidden');
+            passwordInput.value = ''; // Limpa a senha por segurança
+            passwordInput.focus();
+        }
+    }
+</script>
+
+</body>
+</html>
